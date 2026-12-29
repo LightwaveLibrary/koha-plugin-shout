@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 0 248 244" role="img" aria-label="The Koha Shout mascot: a blonde cartoon character shouting through a megaphone">
+  
+  <g class="bob" stroke="#2b2440" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <!-- hair behind the head -->
+    <path d="M44 106 C38 58 68 36 104 36 C144 36 168 62 163 104 C168 122 164 138 154 146 H54 C42 136 40 122 44 106 Z" fill="#f2bd2e"/>
+    <!-- legs and body -->
+    <path d="M90 206 V226 M118 206 V226" fill="none" stroke-width="8"/>
+    <path d="M80 229 H92 M116 229 H128" fill="none" stroke-width="10"/>
+    <path d="M78 160 H130 L138 208 Q104 216 70 208 Z" fill="#19a7a0"/>
+    <path d="M73 194 Q104 202 135 194" fill="none" stroke="#fff" stroke-width="5"/>
+    <!-- arm on the hip -->
+    <path d="M78 168 C56 172 50 188 72 194" fill="none" stroke-width="7"/>
+    <!-- head -->
+    <path d="M54 108 C54 74 76 60 104 60 C134 60 154 76 154 108 C154 142 134 162 104 162 C74 162 54 142 54 108 Z" fill="#ffdcbc"/>
+    <!-- fringe -->
+    <path d="M50 108 C46 66 72 42 104 42 C138 42 160 66 158 106 C148 100 142 92 138 80 C126 94 108 96 96 78 C88 96 68 102 50 108 Z" fill="#ffd54a"/>
+    <path class="tuft" d="M94 44 C84 28 94 14 110 12 C104 20 108 26 120 24 C116 34 114 40 112 44 Z" fill="#ffd54a"/>
+    <!-- face -->
+    <g class="eyes" stroke="none">
+      <ellipse cx="86" cy="114" rx="9" ry="13" fill="#2b2440"/><ellipse cx="126" cy="114" rx="9" ry="13" fill="#2b2440"/>
+      <circle cx="89" cy="108" r="4" fill="#fff"/><circle cx="129" cy="108" r="4" fill="#fff"/>
+    </g>
+    <ellipse cx="70" cy="134" rx="9" ry="5.5" fill="#ff8a7a" opacity=".55" stroke="none"/>
+    <path d="M112 134 Q124 130 138 132 Q138 150 124 150 Q113 148 112 134 Z" fill="#a8324a" stroke-width="5"/>
+    <!-- megaphone -->
+    <g class="horn"><g transform="rotate(-14 146 138)">
+      <path d="M146 130 H158 L212 100 V176 L158 146 H146 Z" fill="#ff6b4a"/>
+      <path d="M176 120 L190 112 V164 L176 156 Z" fill="#fff" stroke="none"/>
+      <path d="M158 130 L212 100 V176 L158 146" fill="none"/>
+      <ellipse cx="212" cy="138" rx="10" ry="38" fill="#ffb59f"/>
+      <rect x="141" y="126" width="12" height="24" rx="5" fill="#fff"/>
+    </g>
+    <!-- arm and hand holding it -->
+    <path d="M132 178 C150 184 166 176 170 160" fill="none" stroke-width="7"/>
+    <circle cx="171" cy="154" r="9" fill="#ffdcbc" stroke-width="5"/></g>
+  </g>
+  <!-- the shout -->
+  <g fill="none" stroke="#ff6b4a" stroke-width="7" stroke-linecap="round">
+    <path class="w" d="M233 88 L246 76"/><path class="w w2" d="M240 114 L257 111"/><path class="w w3" d="M238 140 L253 147"/>
+  </g>
+</svg>
