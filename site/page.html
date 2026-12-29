@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Koha Shout</title>
-<meta name="claude:search" content="Promotional page for Koha Shout, a newsletter tool for the Koha library system: write a post once and publish it to the news of many libraries. Visitors can try a small send demo, see the steps, pairing by app ID and one-time code, languages and requirements. Teal and coral, with a blonde cartoon mascot shouting through a megaphone; a product landing page in the koha.pro plugin family.">
+<meta name="claude:search" content="Promotional page for Koha Shout, a newsletter tool for the Koha library system: write a post once and publish it to the news of many libraries. Visitors can try a small send demo, watch a sticky note land beside the post through the Koha Yellow Sticky plugin, see the steps, pairing by app ID and one-time code, languages and requirements. Teal and coral, with a blonde cartoon mascot shouting through a megaphone; a product landing page in the koha.pro plugin family.">
 <link rel="icon" href="data:image/svg+xml;base64,%%ICON64%%">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--teal:#19a7a0;--coral:#ff6b4a;--gold:#ffd54a;--navy:#002f65;--dark:#2b2440;
   --bg:light-dark(#fff,#15122a);--ink:light-dark(#2b2440,#f1eefb);--muted:light-dark(#5a5470,#b9b3cf);
@@ -56,7 +56,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal);flex:none}
 button{width:100%;min-height:50px;border:0;border-radius:8px;background:var(--coral);color:#2b1008;font:800 18px Inter,sans-serif;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 .feeds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.feed{border-radius:12px;overflow:hidden;background:var(--card);border:1.5px solid var(--line)}
+.feed{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--card);border:1.5px solid var(--line)}
 .feed header{background:var(--c);color:#fff;font-weight:600;padding:10px 14px}
 .feed div{padding:14px;min-height:124px}
 .feed p{color:var(--muted);font-size:15px;overflow-wrap:anywhere;white-space:pre-line}
@@ -64,6 +64,12 @@ button:disabled{opacity:.5;cursor:default}
 .feed.on{border-color:var(--coral);animation:pop .45s ease-out}
 .feed.on p{color:inherit}
 @keyframes pop{0%{transform:scale(.95)}60%{transform:scale(1.03)}}
+.feed .staff{flex:1;border-top:1.5px dashed var(--line);background:var(--wash);min-height:128px}
+.staff small{display:block;font-size:13px;color:var(--muted)}
+.stick{width:min(100%,190px);margin:8px auto 0;padding:12px 14px 20px;background:linear-gradient(160deg,#fff59a,#ffe94d 55%,#f2d22a);color:#3b3510;font:700 21px/1.1 Caveat,"Segoe Print",cursive;overflow-wrap:anywhere;transform:rotate(-2deg);clip-path:polygon(0 0,100% 0,100% 78%,88% 100%,0 100%);animation:stick .5s ease-out .35s backwards}
+@keyframes stick{0%{transform:translateY(-40px) rotate(9deg);opacity:0}}
+.talk{display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px;align-items:center;margin-top:22px;padding:18px 22px;border-radius:14px;background:#ffe94d;color:#3b3510}
+.talk img{width:100%;display:block}
 .small{font-size:14px;color:var(--muted);margin-top:16px}
 
 .wash{background:var(--wash)}
@@ -90,7 +96,7 @@ button:disabled{opacity:.5;cursor:default}
 footer{background:var(--navy);color:#fff;font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:center}
 @media(max-width:860px){.hero .wrap,.demo,.req{grid-template-columns:minmax(0,1fr)}.say{padding-bottom:0}.hero svg{max-height:380px}.steps,.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.langs ul{grid-template-columns:repeat(2,minmax(0,1fr))}.req img{max-width:180px}}
-@media(max-width:560px){.steps,.facts,.langs ul{grid-template-columns:minmax(0,1fr)}.top nav{margin-left:0}.feeds{gap:10px}}
+@media(max-width:560px){.talk{grid-template-columns:72px minmax(0,1fr);gap:14px;padding:16px}.steps,.facts,.langs ul{grid-template-columns:minmax(0,1fr)}.top nav{margin-left:0}.feeds{gap:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -113,15 +119,20 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 
 <section class="band" id="try"><div class="wrap">
   <h2>One post, all your libraries</h2>
-  <p class="sub">Every library starts out checked. Uncheck any that should sit this one out, then shout.</p>
+  <p class="sub">Uncheck any library that should sit this one out, then shout. Patrons get the newsletter, and staff get a sticky note.</p>
   <div class="demo">
     <form class="pane" id="f">
       <label for="t">Headline</label><input type="text" id="t" maxlength="80" value="Summer reading starts Saturday">
       <label for="m">Message</label><textarea id="m" maxlength="240">Pick up a reading log at any desk. Finish five books and choose a free one to keep.</textarea>
       <fieldset id="libs"><legend>Send to</legend></fieldset>
+      <fieldset><legend>Sticky note for staff</legend>
+        <label for="s"><input type="checkbox" id="s" checked>Send one with it</label>
+        <label for="st" style="display:block;min-height:0;font-size:14px;font-weight:600;margin-bottom:5px">Note</label><input type="text" id="st" maxlength="80" value="Reading logs are behind the front desk!" style="margin:0">
+      </fieldset>
       <button id="go">Shout it</button>
     </form>
     <div><div class="feeds" id="feeds" aria-live="polite"></div>
+    <div class="talk"><img src="data:image/svg+xml;base64,%%STICKLEY64%%" alt="Stickley, the Koha Yellow Sticky mascot"><div><h3>Two plugins, one shout</h3><p>Koha Shout checks whether <a href="https://koha.pro/stickynotes/">Koha Yellow Sticky</a> is turned on at each library. If it is, your note goes up on the staff home page with the newsletter. If not, the newsletter arrives by itself.</p></div></div>
     <p class="small">This is a demo with made-up libraries. Nothing is sent.</p></div>
   </div>
 </div></section>
@@ -144,7 +155,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
     <div><big>2 years</big><h3>A full history</h3><p>See what went out, when, and which libraries received it. Copy an old post to start a new one.</p></div>
     <div><big>By branch</big><h3>Consortium friendly</h3><p>Branches that share one Koha appear separately, so you can send to one or all of them.</p></div>
     <div><h3>Visual or Markdown</h3><p>Write whichever way you like, with a live preview.</p></div>
-    <div><h3>Add a sticky note</h3><p>Send a short note to the staff home page too, where <a href="https://koha.pro/stickynotes/">Koha Yellow Sticky</a> is installed.</p></div>
+    <div><h3>Change it after sending</h3><p>Fix a typo, move the dates or end a post early, and every library that has it is updated.</p></div>
     <div><h3>Signed over SSL</h3><p>Every message is signed with that library's own key, and unsafe HTML is removed.</p></div>
   </div>
 </div></section>
@@ -182,10 +193,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 </div></footer>
 <script>
 {
-  const libs = [['Maple Street Library', '#5b4bb7'], ['Harbor Branch', '#002f65'], ['Hilltop College', '#a8324a'], ['Riverside Public', '#0c7f7a']];
+  const libs = [['Maple Street Library', '#5b4bb7'], ['Harbor Branch', '#002f65'], ['Hilltop College', '#a8324a', 'none'], ['Riverside Public', '#0c7f7a']];
   const $ = id => document.getElementById(id);
   $('libs').insertAdjacentHTML('beforeend', libs.map(([n], i) => `<label for="l${i}"><input type="checkbox" id="l${i}" checked>${n}</label>`).join(''));
-  $('feeds').innerHTML = libs.map(([n, c], i) => `<section class="feed" id="n${i}" style="--c:${c}"><header>${n}</header><div><b></b><p>No news yet.</p></div></section>`).join('');
+  $('feeds').innerHTML = libs.map(([n, c, none], i) => `<section class="feed" id="n${i}" style="--c:${c}"><header>${n}</header><div><b></b><p>No news yet.</p></div><div class="staff"><small>${none ? 'Yellow Sticky not installed' : 'Staff home page'}</small></div></section>`).join('');
   const count = () => {
     const n = libs.filter((_, i) => $('l' + i).checked).length;
     $('go').disabled = !n;
@@ -194,12 +205,20 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
   $('libs').addEventListener('change', count);
   $('f').addEventListener('submit', e => {
     e.preventDefault();
-    libs.forEach((_, i) => {
+    libs.forEach(([, , none], i) => {
       const el = $('n' + i), on = $('l' + i).checked;
       el.classList.remove('on');
       void el.offsetWidth;
       el.classList.toggle('on', on);
       el.querySelector('b').textContent = on ? $('t').value : '';
+      const staff = el.querySelector('.staff'), text = $('st').value.trim();
+      staff.querySelector('.stick')?.remove();
+      if (on && !none && $('s').checked && text) {
+        const note = document.createElement('div');
+        note.className = 'stick';
+        note.textContent = text;
+        staff.append(note);
+      }
       el.querySelector('p').textContent = on ? $('m').value : 'No news yet.';
     });
     if (innerWidth < 860) $('feeds').scrollIntoView({ block: 'center' });
