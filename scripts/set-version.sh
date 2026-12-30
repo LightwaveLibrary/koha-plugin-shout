@@ -1,8 +1,7 @@
 #!/bin/sh
 # Sets the plugin's version.
 #   scripts/set-version.sh 0.2.0      (a leading "v", as in a tag name, is dropped)
-# The release workflow runs this with the release's tag name, so the .kpz attached to a
-# release always carries that release's number even if nobody bumped it by hand.
+# The .kpz and the release workflow both take their number from here.
 set -eu
 cd "$(dirname "$0")/.."
 v=${1#v}

@@ -1,0 +1,41 @@
+# Publishes the newest plugin for everyone to download:
+#   https://github.com/LightwaveLibrary/koha-plugin-shout/releases/latest
+#
+# How to release: Actions > release > Run workflow. It tests and builds main, and publishes
+# release vX.Y.Z with koha-shout-X.Y.Z.kpz attached. X.Y.Z is $VERSION in plugin/.../Shout.pm
+# (scripts/set-version.sh changes it), and the notes are that version's part of CHANGELOG.md.
+name: release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version and its notes
+        run: |
+          v=$(sed -n "s/^our \$VERSION = '\(.*\)';/\1/p" plugin/Koha/Plugin/Pro/Koha/Shout.pm)
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::v$v is already released. Raise the version first: scripts/set-version.sh"; exit 1
+          fi
+          awk -v h="## $v" '$0 == h {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md has nothing under \"## $v\""; exit 1; }
+          cat >> notes.md <<NOTES
+
+          ## Install
+
+          Download **koha-shout-$v.kpz** below. In Koha, go to Administration › Manage plugins › Upload plugin,
+          then restart Koha. Uploading over an installed plugin keeps its connection. Don't uninstall first.
+          NOTES
+          echo "V=$v" >> "$GITHUB_ENV"
+      - run: sudo apt-get update -q && sudo apt-get install -y libjson-perl libhtml-scrubber-perl
+      - run: cd plugin && prove -I. -It/lib t/
+      - run: cd plugin && ./build.sh
+      - run: gh release create "v$V" "dist/koha-shout-$V.kpz" --latest --target "$GITHUB_SHA" --title "v$V" --notes-file notes.md
