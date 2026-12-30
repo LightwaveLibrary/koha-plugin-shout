@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Koha Shout</title>
+<meta name="description" content="Write a library newsletter once and publish it to the news of every Koha you look after. A free Koha plugin in six languages.">
 <meta name="claude:search" content="Promotional page for Koha Shout, a newsletter tool for the Koha library system: write a post once and publish it to the news of many libraries. Visitors can try a small send demo, watch a sticky note land beside the post through the Koha Yellow Sticky plugin, see the steps, pairing by app ID and one-time code, languages and requirements. Teal and coral, with a blonde cartoon mascot shouting through a megaphone; a product landing page in the koha.pro plugin family.">
 <link rel="icon" href="data:image/svg+xml;base64,%%ICON64%%">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,7 +37,8 @@ h1{font-size:clamp(36px,5.2vw,58px);line-height:1.04;letter-spacing:-.02em;font-
 .lede{font-size:18px;max-width:33em}
 .btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
 .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:8px;font-weight:600;text-decoration:none;background:var(--dark);color:#fff}
-.soon{background:none;border:2px dashed currentColor}
+.line{background:none;border:2px solid currentColor}
+.hot{background:var(--coral);color:#2b1008}
 .hero svg{display:block;width:100%;max-height:560px;margin-bottom:-14px}
 .hero .w{stroke:var(--gold)}
 
@@ -68,6 +70,9 @@ button:disabled{opacity:.5;cursor:default}
 .staff small{display:block;font-size:13px;color:var(--muted)}
 .stick{width:min(100%,190px);margin:8px auto 0;padding:12px 14px 20px;background:linear-gradient(160deg,#fff59a,#ffe94d 55%,#f2d22a);color:#3b3510;font:700 21px/1.1 Caveat,"Segoe Print",cursive;overflow-wrap:anywhere;transform:rotate(-2deg);clip-path:polygon(0 0,100% 0,100% 78%,88% 100%,0 100%);animation:stick .5s ease-out .35s backwards}
 @keyframes stick{0%{transform:translateY(-40px) rotate(9deg);opacity:0}}
+.stick a{display:block;margin-top:6px;font:600 13px/1.3 Inter,sans-serif;color:#0b4a8f}
+.feed.lit>div:first-of-type{animation:lit 3s ease-out}
+@keyframes lit{0%,55%{background:#fff27a;color:#2b2440}}
 .talk{display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px;align-items:center;margin-top:22px;padding:18px 22px;border-radius:14px;background:#ffe94d;color:#3b3510}
 .talk img{width:100%;display:block}
 .small{font-size:14px;color:var(--muted);margin-top:16px}
@@ -109,17 +114,17 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
 <main id="main">
 <section class="hero band"><div class="wrap">
   <div class="say">
-    <p class="kick">Koha Shout · In development</p>
+    <p class="kick">Koha Shout · Free plugin for Koha 24.05 and later</p>
     <h1>Write the news once. Every library hears it.</h1>
-    <p class="lede">Koha Shout publishes one newsletter to the news feed of every Koha library you look after. Pick the libraries, choose the dates and send.</p>
-    <div class="btns"><a class="btn" href="#try">Try a pretend shout</a><span class="btn soon">Free plugin coming soon</span></div>
+    <p class="lede">Koha Shout publishes one newsletter to the news feed of every Koha library you look after. Pick the libraries, choose the dates and send. Each post lands at the top of the news.</p>
+    <div class="btns"><a class="btn" href="https://github.com/LightwaveLibrary/koha-plugin-shout/releases/latest">Download KPZ</a><a class="btn line" href="#try">Try a pretend shout</a><a class="btn line" href="https://github.com/LightwaveLibrary/koha-plugin-shout">View on GitHub</a></div>
   </div>
   %%MASCOT%%
 </div></section>
 
 <section class="band" id="try"><div class="wrap">
   <h2>One post, all your libraries</h2>
-  <p class="sub">Uncheck any library that should sit this one out, then shout. Patrons get the newsletter, and staff get a sticky note.</p>
+  <p class="sub">Uncheck any library that should sit this one out, then shout. Patrons get the newsletter, and staff get a sticky note that points to it.</p>
   <div class="demo">
     <form class="pane" id="f">
       <label for="t">Headline</label><input type="text" id="t" maxlength="80" value="Summer reading starts Saturday">
@@ -132,7 +137,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
       <button id="go">Shout it</button>
     </form>
     <div><div class="feeds" id="feeds" aria-live="polite"></div>
-    <div class="talk"><img src="data:image/svg+xml;base64,%%STICKLEY64%%" alt="Stickley, the Koha Yellow Sticky mascot"><div><h3>Two plugins, one shout</h3><p>Koha Shout checks whether <a href="https://koha.pro/stickynotes/">Koha Yellow Sticky</a> is turned on at each library. If it is, your note goes up on the staff home page with the newsletter. If not, the newsletter arrives by itself.</p></div></div>
+    <div class="talk"><img src="data:image/svg+xml;base64,%%STICKLEY64%%" alt="Stickley, the Koha Yellow Sticky mascot"><div><h3>Two plugins, one shout</h3><p>Koha Shout checks whether <a href="https://koha.pro/stickynotes/">Koha Yellow Sticky</a> is turned on at each library. If it is, your note goes up on the staff home page. One click on it takes staff to the news item and lights it up, and the note comes down when the post ends. If not, the newsletter arrives by itself.</p></div></div>
     <p class="small">This is a demo with made-up libraries. Nothing is sent.</p></div>
   </div>
 </div></section>
@@ -141,9 +146,9 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
   <h2>Connect a library in three steps</h2>
   <p class="sub">The code can only be seen inside your own Koha, so nobody else can claim your library.</p>
   <ol class="steps">
-    <li><div><strong>koha-shout.kpz</strong></div><h3>Install the plugin</h3><p>Upload it to Koha like any other plugin.</p></li>
+    <li><div><strong>koha-shout.kpz</strong></div><h3>Install the plugin</h3><p><a href="https://github.com/LightwaveLibrary/koha-plugin-shout/releases/latest">Download the newest .kpz</a>, upload it under Manage plugins and restart Koha.</p></li>
     <li><div><code>K7QM-4XRT</code></div><h3>Click Connect</h3><p>The plugin shows your app ID and a one-time code that lasts 30 minutes.</p></li>
-    <li><div><span class="add">Add Client</span></div><h3>Paste them in</h3><p>Sign in to the Koha Shout site, click Add Client and paste both. That library joins your Send list.</p></li>
+    <li><div><span class="add">Add Client</span></div><h3>Paste them in</h3><p>Sign in to the <a href="https://shout.lightwavelibrary.com">Koha Shout site</a>, click Add Client and paste both. That library joins your Send list.</p></li>
   </ol>
 </div></section>
 
@@ -153,7 +158,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
   <div class="facts">
     <div><big>Start, end</big><h3>Posts that tidy up after themselves</h3><p>Set the dates and the post appears, runs and comes down on its own.</p></div>
     <div><big>2 years</big><h3>A full history</h3><p>See what went out, when, and which libraries received it. Copy an old post to start a new one.</p></div>
-    <div><big>By branch</big><h3>Consortium friendly</h3><p>Branches that share one Koha appear separately, so you can send to one or all of them.</p></div>
+    <div><big>By branch</big><h3>Consortium friendly</h3><p>Open a Koha in the Send list to pick some of its branches, or leave them all checked.</p></div>
+    <div><h3>First in the news</h3><p>A new post goes to the top, and the library's own news keeps its order below it.</p></div>
+    <div><h3>Catalog, staff page or both</h3><p>Choose who a post is for each time you write one.</p></div>
+    <div><h3>The library stays in charge</h3><p>It sees who can post and can remove anyone. What its staff delete stays deleted.</p></div>
     <div><h3>Visual or Markdown</h3><p>Write whichever way you like, with a live preview.</p></div>
     <div><h3>Change it after sending</h3><p>Fix a typo, move the dates or end a post early, and every library that has it is updated.</p></div>
     <div><h3>Signed over SSL</h3><p>Every message is signed with that library's own key, and unsafe HTML is removed.</p></div>
@@ -180,9 +188,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
     <ul>
       <li>Koha 24.05 or later, with plugins turned on</li>
       <li>A Koha login that can manage plugins</li>
-      <li>A free account on the Koha Shout site</li>
+      <li>A free account on the <a href="https://shout.lightwavelibrary.com">Koha Shout site</a></li>
+      <li>Koha Yellow Sticky 0.4.0 or later, only if you want sticky notes</li>
       <li>Nothing else to host: the site that sends your posts is run for you</li>
     </ul>
+    <div class="btns"><a class="btn hot" href="https://github.com/LightwaveLibrary/koha-plugin-shout/releases/latest">Download KPZ</a></div>
   </div>
 </div></section>
 </main>
@@ -217,6 +227,17 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betw
         const note = document.createElement('div');
         note.className = 'stick';
         note.textContent = text;
+        const link = document.createElement('a');
+        link.href = '#n' + i;
+        link.textContent = 'See the news';
+        link.addEventListener('click', e => {
+          e.preventDefault();
+          el.classList.remove('lit');
+          void el.offsetWidth;
+          el.classList.add('lit');
+          el.scrollIntoView({ block: 'nearest' });
+        });
+        note.append(link);
         staff.append(note);
       }
       el.querySelector('p').textContent = on ? $('m').value : 'No news yet.';
