@@ -69,6 +69,34 @@ sub localize {
     return \@out;
 }
 
+# The number that puts an item above all of this Koha's news, the previous shout included.
+sub first_position {
+    my ($dbh) = @_;
+
+    my ($lowest) = $dbh->selectrow_array("SELECT MIN(number) FROM additional_contents WHERE category = 'news'");
+    $lowest = 0 if !defined $lowest || $lowest > 0;
+
+    # Lowest number first, in every Koha. But the older ones put news with no number above all
+    # numbers, even negative ones, and nothing can go above that. There, unnumbered news gets
+    # numbers that keep it where it is, newest first, so that a lower one can go above it.
+    my $sql = eval { ${ Koha::AdditionalContents->search_for_display(
+        { category => 'news', location => ['opac_only'], lang => 'default' } )->_resultset->as_query }->[0] } // '';
+    if ( $sql =~ /ORDER BY/i && $sql !~ /ISNULL/i ) {
+        my $ids = $dbh->selectcol_arrayref("SELECT id FROM additional_contents WHERE category = 'news' AND number IS NULL ORDER BY published_on, id");
+        $dbh->do( 'UPDATE additional_contents SET number = ? WHERE id = ?', undef, --$lowest, $_ ) for @$ids;
+    }
+    return $lowest - 1;
+}
+
+# Version 0.1.0 gave every shout number 0. Moves those to the top, the newest highest.
+sub lead_older_shouts {
+    my ( $dbh, $t ) = @_;
+    require Koha::AdditionalContents;
+    my $ids = $dbh->selectcol_arrayref( "SELECT s.news_id FROM $t s JOIN additional_contents c ON c.id = s.news_id WHERE c.number = 0 ORDER BY s.received_on, s.news_id" );
+    $dbh->do( 'UPDATE additional_contents SET number = ? WHERE id = ?', undef, first_position($dbh), $_ ) for @$ids;
+    return scalar @$ids;
+}
+
 # Applies one delivery. Returns [ { branch, status }, ... ], where status is
 #   published        it is in this Koha's news now
 #   deleted_here     staff deleted it from Koha's news, and it stays deleted
@@ -126,8 +154,7 @@ sub apply {
                     category   => 'news',
                     code       => "shout_$d->{post_id}",
                     branchcode => length $branch ? $branch : undef,
-                    # Koha lists the lowest number first, then the newest, so shouts lead the news.
-                    number     => 0,
+                    number     => first_position($dbh),
                 } )->store;
             }
             $news->translated_contents( [

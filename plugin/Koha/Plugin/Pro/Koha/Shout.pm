@@ -11,7 +11,7 @@ use Koha::Plugin::Pro::Koha::Shout::I18N;
 use Koha::Plugin::Pro::Koha::Shout::Pairing;
 use Koha::Plugin::Pro::Koha::Shout::Posts;
 
-our $VERSION = '0.1.0';
+our $VERSION = '0.1.1';
 
 our $DEFAULT_HUB = 'https://shout.lightwavelibrary.com';
 
@@ -77,7 +77,17 @@ sub _ensure_schema {
 }
 
 sub install { return $_[0]->_ensure_schema }
-sub upgrade { return $_[0]->_ensure_schema }
+
+sub upgrade {
+    my ($self) = @_;
+    $self->_ensure_schema or return 0;
+    if ( !$self->retrieve_data('leads') ) {
+        eval { Koha::Plugin::Pro::Koha::Shout::Posts::lead_older_shouts( C4::Context->dbh, $self->posts_table ); 1 }
+            ? $self->store_data( { leads => 1 } )
+            : warn "Koha Shout: could not move older shouts to the top: $@";
+    }
+    return 1;
+}
 
 # ---------------------------------------------------------------- the master site
 

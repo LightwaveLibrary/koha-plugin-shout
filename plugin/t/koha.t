@@ -66,7 +66,6 @@ is_deeply [ $p->sync ], [ 1, undef ], 'fetched';
 is_deeply { map { $_->{branch} => $_->{status} } @{ $hub->{seen}[-1][1]{results}[0]{branches} } }, { SHA => 'published', SHB => 'published', NOPE => 'unknown_branch' }, 'told the master site what happened';
 is scalar @{ $mine->() }, 2, 'one news item per branch';
 my $n = $mine->()[0];
-is $n->number, 0, 'leads the news';
 is $n->expirationdate, '2036-01-01', 'end date';
 is $n->translated_content('default')->content, '<p>Hello ☂</p>', 'cleaned, accents and symbols intact';
 is_deeply $show->( 'SHA', 'en' ), ['Été & <b>'], 'Koha shows it at its branch';
@@ -96,6 +95,35 @@ is_deeply $show->( 'SHA', 'en' ), [], 'not shown before its start date';
 push @{ $hub->{queue} }, [ { action => 'withdraw', post_id => '0a1b2c3d-0000-4000-8000-00000000000b' } ];
 $p->sync;
 is( Koha::AdditionalContents->search( { code => { like => 'shout%' } } )->count, 0, 'withdrawn' );
+
+# Position: above news with no number, with a low number, and earlier shouts, in every Koha.
+my $order = sub { [ map { $_->title } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list ] };
+{
+    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout%'");
+    $dbh->do( 'DELETE FROM ' . $p->posts_table );
+    my $add = sub { my ( $t, $n ) = @_;
+        Koha::AdditionalContent->new( { category => 'news', code => "own_$t", location => 'opac_only', published_on => '2026-06-01', number => $n } )->store
+            ->translated_contents( [ { lang => 'default', title => $t, content => 'x' } ] ) };
+    $add->(@$_) for [ 'none', undef ], [ 'zero', 0 ], [ 'one', 1 ], [ 'two', 2 ];
+    my @before = @{ $order->() };
+    my $send = sub { my ( $id, $title ) = @_;
+        push @{ $hub->{queue} }, [ { %d, post_id => "0a1b2c3d-0000-4000-8000-0000000000$id", branches => [''], contents => [ { lang => 'default', title => $title, html => 'x' } ] } ];
+        $p->sync };
+    $send->( 'b1', 'first shout' );
+    is_deeply $order->(), [ 'first shout', @before ], 'a shout goes above all other news, which keeps its order';
+    $send->( 'b2', 'second shout' );
+    is_deeply $order->(), [ 'second shout', 'first shout', @before ], 'and the next shout above that';
+
+    $dbh->do("UPDATE additional_contents SET number = 0 WHERE code LIKE 'shout_%'");
+    $dbh->do( 'UPDATE ' . $p->posts_table . ' SET received_on = received_on - INTERVAL 1 DAY WHERE post_id LIKE ?', undef, '%b1' );
+    $p->store_data( { leads => undef } );
+    $p->upgrade;
+    is_deeply $order->(), [ 'second shout', 'first shout', @before ], 'upgrading moves shouts sent by 0.1.0 to the top';
+    $dbh->do("UPDATE additional_contents SET number = 5 WHERE code LIKE 'shout_%b2'");
+    $p->upgrade;
+    is_deeply [ grep { !/none|Our own/ } @{ $order->() } ], [ 'first shout', 'zero', 'one', 'two', 'second shout' ], 'but only once: a shout staff moved stays put';
+    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'own\\_%' OR code LIKE 'shout\\_%b1' OR code LIKE 'shout\\_%b2'");
+}
 
 ok $p->remember_nonce( 'a' x 32 ), 'new nonce';
 ok !$p->remember_nonce( 'a' x 32 ), 'replayed nonce';
@@ -128,7 +156,7 @@ isnt $p->retrieve_data('key'), $key, 'a different site gets a new key';
 ok !$p->retrieve_data('registered'), 'and must be connected again';
 { local $SIG{__WARN__} = sub { }; $hub->{refuse} = 1; like $page->( op => 'cud-connect' ), qr/did not accept this Koha/, 'refusal explained' }
 
-ok $own->discard_changes, 'the library\'s own news was never touched';
+ok $own->discard_changes, 'the library\'s own news is still there';
 $own->delete;
 $p->uninstall;
 done_testing;
