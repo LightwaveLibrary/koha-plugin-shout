@@ -1,0 +1,134 @@
+# Runs the plugin inside a real Koha: its database, its news objects, its settings page.
+# Needs Koha's source on the include path, KOHA_CONF pointing at a SCRATCH database, and
+# SHOUT_TEST_KOHA=1. It adds and deletes news, so never point it at a live library.
+use Modern::Perl;
+use Test::More;
+plan skip_all => 'set SHOUT_TEST_KOHA=1 with a scratch Koha' unless $ENV{SHOUT_TEST_KOHA};
+use JSON ();
+use HTTP::Response;
+use CGI;
+require C4::Context;
+require Koha::AdditionalContents;
+require Koha::Plugin::Pro::Koha::Shout;
+my $J = JSON->new->utf8;
+
+# A pretend master site that checks signatures the way the real one must.
+package FakeHub {
+    sub new { bless { queue => [], seen => [], codes => {} }, shift }
+    sub request {
+        my ( $s, $r ) = @_;
+        my $path = $r->uri->path;
+        my $d    = $J->decode( $r->content );
+        $s->{key} //= $d->{key};
+        my ($ok) = Koha::Plugin::Pro::Koha::Shout::Sign::check( key => $s->{key}, method => $r->method, path => $path,
+            time => $r->header('X-Shout-Time'), nonce => $r->header('X-Shout-Nonce'),
+            signature => $r->header('X-Shout-Signature'), body => $r->content );
+        return HTTP::Response->new(401) if !$ok || $s->{refuse};
+        push @{ $s->{seen} }, [ $path, $d ];
+        my $a = $path =~ /sync$/ ? { organizations => [ { id => 7, name => 'Harbor <Consortium>' } ], deliveries => shift @{ $s->{queue} } || [], more => @{ $s->{queue} } ? \1 : \0 } : { ok => \1 };
+        return HTTP::Response->new( 200, 'OK', undef, $J->encode($a) );
+    }
+}
+
+package main;
+my $dbh = C4::Context->dbh;
+$dbh->do("REPLACE INTO systempreferences (variable, value) VALUES ('OPACLanguages','en,es-ES'), ('StaffInterfaceLanguages','en')");
+$dbh->do("INSERT IGNORE INTO branches (branchcode, branchname) VALUES ('SHA','Shout A'), ('SHB','Shout B')");
+my $hub = FakeHub->new;
+my $p   = Koha::Plugin::Pro::Koha::Shout->new( { enable_plugins => 1, cgi => CGI->new } );
+$p->{shout_ua} = $hub;
+$p->uninstall;
+$dbh->do("DELETE FROM plugin_data WHERE plugin_class LIKE '%Shout'");
+$dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout%'");
+ok $p->install, 'installs';
+my ( $id, $key ) = map { $p->retrieve_data($_) } qw(app_id key);
+ok $p->upgrade, 'upgrades';
+is_deeply [ map { $p->retrieve_data($_) } qw(app_id key) ], [ $id, $key ], 'upgrading keeps the app ID and key';
+
+is_deeply [ $p->sync ], [ 0, 'not_connected' ], 'nothing is sent before Connect';
+my ($code) = $p->connect_hub;
+like $code, qr/^\w{4}-\w{4}$/, 'connected with a code';
+is $hub->{seen}[0][1]{code}, $code, 'the master site got the code';
+is scalar( grep { $_->{code} =~ /^SH[AB]$/ } @{ $hub->{seen}[0][1]{branches} } ), 2, 'and the branches';
+
+my $own = Koha::AdditionalContent->new( { category => 'news', code => 'own', location => 'opac_only', published_on => '2026-01-01' } )->store;
+$own->translated_contents( [ { lang => 'default', title => 'Our own news', content => 'x' } ] );
+
+my $post = '0a1b2c3d-0000-4000-8000-00000000000a';
+my %d = ( delivery_id => 1, action => 'publish', post_id => $post, revision => 1, where => 'both', start => '2026-01-01', end => '2036-01-01',
+    branches => [ 'SHA', 'SHB', 'NOPE' ], contents => [ { lang => 'default', title => 'Été & <b>', html => '<p onclick="x()">Hello ☂</p><script>1</script>' }, { lang => 'es', title => 'Hola', html => '<p>Hola</p>' } ] );
+my $mine = sub { [ Koha::AdditionalContents->search( { code => "shout_$post" }, { order_by => 'branchcode' } )->as_list ] };
+my $show = sub { my ( $lib, $lang ) = @_;
+    [ map { $_->title } grep { $_->additional_content->code =~ /^shout/ } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => $lang, library_id => $lib } )->as_list ] };
+
+push @{ $hub->{queue} }, [ {%d} ];
+is_deeply [ $p->sync ], [ 1, undef ], 'fetched';
+is_deeply { map { $_->{branch} => $_->{status} } @{ $hub->{seen}[-1][1]{results}[0]{branches} } }, { SHA => 'published', SHB => 'published', NOPE => 'unknown_branch' }, 'told the master site what happened';
+is scalar @{ $mine->() }, 2, 'one news item per branch';
+my $n = $mine->()[0];
+is $n->number, 0, 'leads the news';
+is $n->expirationdate, '2036-01-01', 'end date';
+is $n->translated_content('default')->content, '<p>Hello ☂</p>', 'cleaned, accents and symbols intact';
+is_deeply $show->( 'SHA', 'en' ), ['Été & <b>'], 'Koha shows it at its branch';
+is_deeply $show->( 'SHA', 'es-ES' ), ['Hola'], 'in the reader\'s language';
+
+push @{ $hub->{queue} }, [ {%d} ];
+$p->sync;
+is $mine->()[0]->id, $n->id, 'a repeat changes nothing';
+push @{ $hub->{queue} }, [ { %d, revision => 2, branches => ['SHA'], contents => [ { lang => 'default', title => 'Fixed', html => 'y' } ] } ];
+$p->sync;
+is_deeply [ map { $_->id } @{ $mine->() } ], [ $n->id ], 'an edit keeps the same item and leaves dropped branches';
+is_deeply $show->( 'SHA', 'es-ES' ), ['Fixed'], 'old translation gone';
+push @{ $hub->{queue} }, [ { %d, revision => 1, branches => ['SHA'] } ];
+$p->sync;
+is_deeply $show->( 'SHA', 'en' ), ['Fixed'], 'an older version cannot undo a newer one';
+
+$mine->()[0]->delete;
+push @{ $hub->{queue} }, [ { %d, revision => 3, branches => ['SHA'] } ];
+$p->sync;
+is $hub->{seen}[-1][1]{results}[0]{branches}[0]{status}, 'deleted_here', 'what staff deleted stays deleted';
+is scalar @{ $mine->() }, 0, 'and is not put back';
+
+push @{ $hub->{queue} }, [ { %d, post_id => 'nope' }, { %d, post_id => '0a1b2c3d-0000-4000-8000-00000000000b', branches => [''], start => '2036-01-01' } ];
+{ local $SIG{__WARN__} = sub { }; $p->sync }
+is_deeply [ map { $_->{reason} // 'ok' } @{ $hub->{seen}[-1][1]{results} } ], [ 'bad_id', 'ok' ], 'one bad post does not stop the next';
+is_deeply $show->( 'SHA', 'en' ), [], 'not shown before its start date';
+push @{ $hub->{queue} }, [ { action => 'withdraw', post_id => '0a1b2c3d-0000-4000-8000-00000000000b' } ];
+$p->sync;
+is( Koha::AdditionalContents->search( { code => { like => 'shout%' } } )->count, 0, 'withdrawn' );
+
+ok $p->remember_nonce( 'a' x 32 ), 'new nonce';
+ok !$p->remember_nonce( 'a' x 32 ), 'replayed nonce';
+
+# The settings page, posted to as the form does.
+my $page = sub {
+    my (%f) = @_;
+    local $ENV{REQUEST_METHOD} = %f ? 'POST' : 'GET';
+    $p->{cgi} = CGI->new( { %f, method => 'configure', class => ref $p } );
+    my $out = '';
+    no warnings 'redefine';
+    local *Koha::Plugin::Pro::Koha::Shout::output_html = sub { $out = $_[1] };
+    $p->configure;
+    return $out;
+};
+my $html = $page->();
+like $html, qr/Get a new code/, 'settings page renders';
+like $html, qr/Harbor &lt;Consortium&gt;/, 'names are escaped';
+unlike $html, qr/\Q$key\E/, 'the key never appears';
+$html = $page->( op => 'cud-connect' );
+like $html, qr/<b>\w{4}-\w{4}<\/b>/, 'Connect shows a code';
+like $page->( op => 'cud-test' ), qr/The test post is on the staff home page/, 'test post';
+is( Koha::AdditionalContents->search( { code => { like => 'shout%' }, location => 'staff_only' } )->count, 1, 'staff only' );
+like $page->( op => 'cud-test-remove' ), qr/The test post is gone/, 'test post removed';
+like $page->( op => 'cud-settings', hub_url => 'http://x' ), qr/starts with https/, 'plain http refused';
+$page->( op => 'cud-settings', hub_url => $p->hub_url );
+is $p->retrieve_data('key'), $key, 'saving the same address keeps the key';
+$page->( op => 'cud-settings', hub_url => 'https://other.example' );
+isnt $p->retrieve_data('key'), $key, 'a different site gets a new key';
+ok !$p->retrieve_data('registered'), 'and must be connected again';
+{ local $SIG{__WARN__} = sub { }; $hub->{refuse} = 1; like $page->( op => 'cud-connect' ), qr/did not accept this Koha/, 'refusal explained' }
+
+ok $own->discard_changes, 'the library\'s own news was never touched';
+$own->delete;
+$p->uninstall;
+done_testing;

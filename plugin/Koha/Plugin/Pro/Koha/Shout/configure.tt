@@ -1,0 +1,91 @@
+[% USE raw %]
+[% USE Koha %]
+[% USE Asset %]
+[% PROCESS 'i18n.inc' %]
+[% SET footerjs = 1 %]
+[% BLOCK shout_form %]<input type="hidden" name="class" value="[% CLASS | html %]"><input type="hidden" name="method" value="configure">[% INCLUDE 'csrf-token.inc' %][% END %]
+[% INCLUDE 'doc-head-open.inc' %]
+<title>Koha Shout &rsaquo; Koha</title>
+[% INCLUDE 'doc-head-close.inc' %]
+<style>
+.shout{max-width:760px;margin:0 auto 40px;font-size:15px;line-height:1.5}
+.shout header{display:flex;gap:18px;align-items:center;margin:20px 0}
+.shout header img{width:84px;height:84px;flex:none}
+.shout h1{margin:0;font-size:28px}.shout header p{margin:4px 0 0}
+.shout h2{font-size:19px;margin:0 0 6px}
+.shout section{background:#fff;border:1px solid #d5d5d5;border-radius:10px;padding:18px 20px;margin:0 0 16px}
+.shout .pair{display:flex;flex-wrap:wrap;gap:10px 32px;background:#e6f6f5;border-radius:8px;padding:14px 18px;margin:12px 0}
+.shout .pair span{display:block;font-size:13px}
+.shout .pair b{font:700 20px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+.shout .msg{border-radius:8px;padding:12px 16px;margin:0 0 16px;background:#dff3e4;color:#14401f}
+.shout .msg.bad{background:#fde5df;color:#6a1d0c}
+.shout ul{list-style:none;margin:10px 0;padding:0}
+.shout li{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #e5e5e5;padding:8px 0}
+.shout form{display:inline-block;margin:6px 6px 0 0}
+.shout .wide{display:block}.shout .wide label{display:block;margin:10px 0 4px;font-weight:600}
+.shout input[type=url]{width:100%;max-width:420px}
+</style>
+</head>
+<body id="plugin_koha_shout" class="plugins">
+[% WRAPPER 'header.inc' %][% INCLUDE 'prefs-admin-search.inc' %][% END %]
+[% WRAPPER 'sub-header.inc' %]
+    [% WRAPPER breadcrumbs %]
+        [% WRAPPER breadcrumb_item %]<a href="/cgi-bin/koha/admin/admin-home.pl">[% t("Administration") | html %]</a>[% END %]
+        [% WRAPPER breadcrumb_item %]<a href="/cgi-bin/koha/plugins/plugins-home.pl">[% t("Plugins") | html %]</a>[% END %]
+        [% WRAPPER breadcrumb_item bc_active= 1 %]<span>Koha Shout</span>[% END %]
+    [% END %]
+[% END %]
+<main class="shout" lang="[% tr.code | html %]" dir="[% tr.dir | html %]">
+    <header><img src="data:image/svg+xml;base64,[% shout_icon | html %]" alt=""><div><h1>Koha Shout</h1><p>[% tr.t('intro') | html %]</p></div></header>
+
+    [% IF done %]<div class="msg" role="status">[% tr.t('done_' _ done) | html %]</div>[% END %]
+    [% IF why %]<div class="msg bad" role="alert">[% tr.t('err_' _ why, url = hub_url) | html %]</div>[% END %]
+
+    <section>
+        <h2>[% tr.t('connect_title') | html %]</h2>
+        [% IF code %]
+            <p>[% tr.t('code_ready', url = hub_url, minutes = minutes) | html %]</p>
+            <div class="pair"><div><span>[% tr.t('app_id') | html %]</span><b>[% app_id | html %]</b></div><div><span>[% tr.t('code') | html %]</span><b>[% code | html %]</b></div></div>
+        [% ELSE %]
+            <p>[% tr.t('connect_help', minutes = minutes) | html %]</p>
+            <p>[% tr.t('app_id') | html %]: <code>[% app_id | html %]</code></p>
+        [% END %]
+        <form method="post" action="/cgi-bin/koha/plugins/run.pl">[% PROCESS shout_form %]<input type="hidden" name="op" value="cud-connect"><button type="submit" class="btn btn-primary">[% IF code || registered %][% tr.t('new_code') | html %][% ELSE %][% tr.t('connect') | html %][% END %]</button></form>
+        [% IF registered %]
+            <form method="post" action="/cgi-bin/koha/plugins/run.pl">[% PROCESS shout_form %]<input type="hidden" name="op" value="cud-check"><button type="submit" class="btn btn-default">[% tr.t('check_now') | html %]</button></form>
+            [% IF last_sync %]<p>[% tr.t('last_sync', when = last_sync) | html %]</p>[% END %]
+        [% END %]
+    </section>
+
+    [% IF registered %]
+    <section>
+        <h2>[% tr.t('orgs_title') | html %]</h2>
+        <p>[% IF organizations.size %][% tr.t('orgs_help') | html %][% ELSE %][% tr.t('orgs_none') | html %][% END %]</p>
+        <ul>
+        [% FOREACH o IN organizations %]
+            <li><span>[% o.name | html %]</span>
+            <form method="post" action="/cgi-bin/koha/plugins/run.pl">[% PROCESS shout_form %]<input type="hidden" name="op" value="cud-remove"><input type="hidden" name="organization" value="[% o.id | html %]"><button type="submit" class="btn btn-default btn-sm" aria-label="[% tr.t('remove_named', name = o.name) | html %]">[% tr.t('remove') | html %]</button></form></li>
+        [% END %]
+        </ul>
+    </section>
+    [% END %]
+
+    <section>
+        <h2>[% tr.t('test_heading') | html %]</h2>
+        <p>[% tr.t('test_help') | html %]</p>
+        <form method="post" action="/cgi-bin/koha/plugins/run.pl">[% PROCESS shout_form %]<input type="hidden" name="op" value="cud-test"><button type="submit" class="btn btn-default">[% tr.t('test_send') | html %]</button></form>
+        [% IF test_live %]<form method="post" action="/cgi-bin/koha/plugins/run.pl">[% PROCESS shout_form %]<input type="hidden" name="op" value="cud-test-remove"><button type="submit" class="btn btn-default">[% tr.t('test_remove') | html %]</button></form>
+        <p><a href="/cgi-bin/koha/mainpage.pl">[% tr.t('test_view') | html %]</a></p>[% END %]
+    </section>
+
+    <section>
+        <h2>[% tr.t('settings') | html %]</h2>
+        <form class="wide" method="post" action="/cgi-bin/koha/plugins/run.pl">[% PROCESS shout_form %]<input type="hidden" name="op" value="cud-settings">
+            <label for="shout_hub">[% tr.t('hub_url') | html %]</label>
+            <input type="url" id="shout_hub" name="hub_url" value="[% hub_url | html %]" required>
+            <p>[% tr.t('hub_help') | html %]</p>
+            <button type="submit" class="btn btn-default">[% tr.t('save') | html %]</button>
+        </form>
+    </section>
+</main>
+[% INCLUDE 'intranet-bottom.inc' %]

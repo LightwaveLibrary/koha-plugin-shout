@@ -1,0 +1,16 @@
+{
+  "/notice": {
+    "post": {
+      "x-mojo-to": "Pro::Koha::Shout::Controller#notice",
+      "operationId": "shoutNotice",
+      "tags": ["shout"],
+      "summary": "The Koha Shout master site says a post is waiting. Checked by signature, not by Koha login.",
+      "produces": ["application/json"],
+      "responses": {
+        "200": { "description": "Fetched what was waiting", "schema": { "type": "object" } },
+        "400": { "description": "Malformed", "schema": { "type": "object" } },
+        "401": { "description": "Not signed by the master site", "schema": { "type": "object" } }
+      }
+    }
+  }
+}
