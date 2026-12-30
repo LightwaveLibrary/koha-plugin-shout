@@ -14,7 +14,10 @@ is turned on. Everywhere else the post arrives by itself.
    (`enable_plugins` in `koha-conf.xml`).
 3. Open the plugin's settings with Actions › Configure.
 
-Uninstalling leaves published news in Koha. How the plugin and the master site talk is in
+A new post always comes first. It gets position 0, and the other news is numbered from 1 up in the order
+it already had.
+
+Uninstalling leaves published news in Koha and gives the library's own news its old positions back. How the plugin and the master site talk is in
 [docs/protocol.md](docs/protocol.md).
 
 ## Develop
@@ -25,7 +28,7 @@ Uninstalling leaves published news in Koha. How the plugin and the master site t
 `t/koha.t` and `t/api.t` run the plugin inside a real Koha. They add and delete news, so use a scratch
 database only: set `KOHA_CONF`, put Koha's source and this folder (as a full path) on the
 include path, and set `SHOUT_TEST_KOHA=1`. Add Koha Yellow Sticky's `plugin/` folder to the path to
-test sticky notes too. Last run against Koha 24.05, 25.05 and 26.11 (`t/api.t`: 25.05).
+test sticky notes too. Last run against Koha 24.05, 25.05, 25.11, 26.05.04 and 26.11.
 
 ## License
 

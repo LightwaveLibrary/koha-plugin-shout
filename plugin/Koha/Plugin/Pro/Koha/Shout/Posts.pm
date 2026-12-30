@@ -69,18 +69,69 @@ sub localize {
     return \@out;
 }
 
-# Versions 0.1.1 and 0.2.0 gave shouts negative numbers, to put them first. In the older Kohas,
-# which put news with no number above all numbers, they also numbered the library's own unnumbered
-# news. Gives every such shout 0 again, and that news no number again.
-sub undo_negative_numbers {
-    my ( $dbh, $t ) = @_;
-    require Koha::AdditionalContents;
-    my $n = $dbh->do("UPDATE additional_contents c JOIN $t s ON s.news_id = c.id SET c.number = 0 WHERE c.number < 0");
+# ---------------------------------------------------------------- positions in the news
+#
+# A new shout gets position 0. Everything else in this Koha's news, earlier shouts included, is
+# then numbered from 1 up in the order it already has, so the new shout comes first in every Koha.
+# The positions table remembers what each number was, so that uninstalling can put it back.
+
+# Newer Kohas put news with no number last and break ties by date. Older ones put it first,
+# and in practice show ties in the order they were added.
+sub _blank_first {
     my $sql = eval { ${ Koha::AdditionalContents->search_for_display(
         { category => 'news', location => ['opac_only'], lang => 'default' } )->_resultset->as_query }->[0] } // '';
-    $dbh->do("UPDATE additional_contents SET number = NULL WHERE category = 'news' AND number < 0")
-        if $sql =~ /ORDER BY/i && $sql !~ /ISNULL/i;
-    return $n + 0;
+    return $sql =~ /ORDER BY/i && $sql !~ /ISNULL/i;
+}
+
+# The ids of all news, in the order Koha shows it.
+sub _in_order {
+    my ($dbh) = @_;
+    my $order = _blank_first() ? 'c.number, l.id' : 'ISNULL(c.number), c.number, c.published_on DESC, l.id';
+    my %seen;
+    return grep { !$seen{$_}++ } @{ $dbh->selectcol_arrayref(
+        "SELECT c.id FROM additional_contents_localizations l JOIN additional_contents c ON c.id = l.additional_content_id WHERE c.category = 'news' AND l.lang = 'default' ORDER BY $order" ) },
+        @{ $dbh->selectcol_arrayref("SELECT id FROM additional_contents WHERE category = 'news' ORDER BY id") };
+}
+
+sub _number_from {
+    my ( $dbh, $t, $next, @ids ) = @_;
+    my $now   = $dbh->selectall_hashref( "SELECT id, number FROM additional_contents WHERE category = 'news'", 'id' );
+    my $given = $dbh->selectall_hashref( "SELECT news_id, given FROM $t", 'news_id' );
+    for my $id (@ids) {
+        my ( $is, $had, $new ) = ( $now->{$id}{number}, $given->{$id}, $next++ );
+        # A number that is not the one given here is what staff chose since, so that is the one to keep.
+        if ( !$had || !defined $is || $is != $had->{given} ) {
+            next if defined $is && $is == $new && !$had;
+            $dbh->do( "REPLACE INTO $t (news_id, original, given) VALUES (?, ?, ?)", undef, $id, $is, $new );
+        } else {
+            $dbh->do( "UPDATE $t SET given = ? WHERE news_id = ?", undef, $new, $id );
+        }
+        $dbh->do( 'UPDATE additional_contents SET number = ? WHERE id = ?', undef, $new, $id );
+    }
+    return;
+}
+
+# Leaves position 0 free, with everything else after it.
+sub make_room { my ( $dbh, $t ) = @_; return _number_from( $dbh, $t, 1, _in_order($dbh) ) }
+
+# When the plugin is uninstalled. News that staff moved since then stays where they put it.
+sub restore_positions {
+    my ( $dbh, $t ) = @_;
+    return $dbh->do("UPDATE additional_contents c JOIN $t p ON p.news_id = c.id SET c.number = p.original WHERE c.number = p.given") + 0;
+}
+
+# Versions 0.1.1 and 0.2.0 gave shouts negative numbers. In the older Kohas they also gave them to
+# the library's own news that had no number. Numbers everything from 0 up in the same order,
+# remembering 0 for the shouts and no number for that news.
+sub undo_negative_numbers {
+    my ( $dbh, $posts, $t ) = @_;
+    require Koha::AdditionalContents;
+    return 0 unless $dbh->selectrow_array("SELECT COUNT(*) FROM additional_contents c JOIN $posts s ON s.news_id = c.id WHERE c.number < 0");
+    my @order = _in_order($dbh);
+    $dbh->do("UPDATE additional_contents c JOIN $posts s ON s.news_id = c.id SET c.number = 0 WHERE c.number < 0");
+    $dbh->do("UPDATE additional_contents SET number = NULL WHERE category = 'news' AND number < 0") if _blank_first();
+    _number_from( $dbh, $t, 0, @order );
+    return 1;
 }
 
 # Applies one delivery. Returns [ { branch, status }, ... ], where status is
@@ -90,7 +141,7 @@ sub undo_negative_numbers {
 #   withdrawn        it was taken down
 sub apply {
     my (%a) = @_;
-    my ( $dbh, $t, $d ) = @a{qw(dbh table delivery)};
+    my ( $dbh, $t, $d ) = @a{qw(dbh table delivery)};    # and positions, languages
     require Koha::Database;
     require Koha::AdditionalContents;
 
@@ -110,6 +161,7 @@ sub apply {
         }
         push @results, { branch => '', status => 'withdrawn' } if !%want && !@results;
 
+        my $room;
         for my $branch ( sort keys %want ) {
             if ( length $branch && !$dbh->selectrow_array( 'SELECT 1 FROM branches WHERE branchcode = ?', undef, $branch ) ) {
                 push @results, { branch => $branch, status => 'unknown_branch' };
@@ -135,6 +187,7 @@ sub apply {
                 # The library may have moved it up or down its news, so its position is left alone.
                 $news->set( \%fields )->store;
             } else {
+                make_room( $dbh, $a{positions} ) unless $room++;
                 $news = Koha::AdditionalContent->new( {
                     %fields,
                     category   => 'news',

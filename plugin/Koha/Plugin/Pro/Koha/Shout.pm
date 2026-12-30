@@ -47,6 +47,9 @@ sub posts_table { return $_[0]->get_qualified_table_name('posts') }
 # The sticky note that came with a post (see Shout/Notes.pm).
 sub notes_table { return $_[0]->get_qualified_table_name('notes') }
 
+# The positions this Koha's news had before Shout numbered it.
+sub positions_table { return $_[0]->get_qualified_table_name('positions') }
+
 # Message nonces already seen, so a captured message cannot be sent again.
 sub nonces_table { return $_[0]->get_qualified_table_name('nonces') }
 
@@ -81,6 +84,15 @@ sub _ensure_schema {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     });
 
+    my $positions = $self->positions_table;
+    $dbh->do(qq{
+        CREATE TABLE IF NOT EXISTS $positions (
+            news_id INT UNSIGNED NOT NULL PRIMARY KEY COMMENT 'additional_contents.id',
+            original INT NULL,
+            given INT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    });
+
     # The app ID and key are made once and survive upgrades.
     $self->store_data( { app_id => Koha::Plugin::Pro::Koha::Shout::Pairing::new_app_id() } )
         unless $self->retrieve_data('app_id');
@@ -101,9 +113,9 @@ sub upgrade {
 
     # Once: later on, a negative number is one that staff chose.
     if ( !$self->retrieve_data('zeroed') ) {
-        eval { Koha::Plugin::Pro::Koha::Shout::Posts::undo_negative_numbers( C4::Context->dbh, $self->posts_table ); 1 }
+        eval { Koha::Plugin::Pro::Koha::Shout::Posts::undo_negative_numbers( C4::Context->dbh, $self->posts_table, $self->positions_table ); 1 }
             ? $self->store_data( { zeroed => 1 } )
-            : warn "Koha Shout: could not put older shouts at position 0: $@";
+            : warn "Koha Shout: could not renumber older shouts: $@";
     }
     return 1;
 }
@@ -230,6 +242,7 @@ sub publish {
     return Koha::Plugin::Pro::Koha::Shout::Posts::apply(
         dbh       => C4::Context->dbh,
         table     => $self->posts_table,
+        positions => $self->positions_table,
         languages => $self->news_languages,
         delivery  => $delivery,
     );
@@ -358,11 +371,15 @@ sub _has_test_post {
         undef, $Koha::Plugin::Pro::Koha::Shout::Posts::TEST_ID );
 }
 
-# News already published stays in Koha.
+# News already published stays in Koha. The library's own news gets its old positions back.
 sub uninstall {
     my ($self) = @_;
     my $dbh = C4::Context->dbh;
-    $dbh->do("DROP TABLE IF EXISTS $_") for $self->posts_table, $self->notes_table, $self->nonces_table;
+    my $t = $self->positions_table;
+    if ( @{ $dbh->selectall_arrayref( 'SHOW TABLES LIKE ?', undef, $t ) } ) {
+        eval { Koha::Plugin::Pro::Koha::Shout::Posts::restore_positions( $dbh, $t ); 1 } or warn "Koha Shout: could not restore the news positions: $@";
+    }
+    $dbh->do("DROP TABLE IF EXISTS $_") for $self->posts_table, $self->notes_table, $self->nonces_table, $t;
     return 1;
 }
 

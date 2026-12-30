@@ -78,12 +78,22 @@ push @{ $hub->{queue} }, [ { %d, revision => 2, branches => ['SHA'], contents =>
 $p->sync;
 is_deeply [ map { $_->id } @{ $mine->() } ], [ $n->id ], 'an edit keeps the same item and leaves dropped branches';
 is_deeply $show->( 'SHA', 'es-ES' ), ['Fixed'], 'old translation gone';
+{
+    my $staff = sub { scalar grep { $_->title eq 'Fixed' } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'staff_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list };
+    my $rev = 2;
+    for ( [ opac => 0 ], [ both => 1 ], [ staff => 1 ], [ both => 1 ] ) {
+        my ( $where, $seen ) = @$_;
+        push @{ $hub->{queue} }, [ { %d, revision => ++$rev, where => $where, branches => ['SHA'], contents => [ { lang => 'default', title => 'Fixed', html => 'y' } ] } ];
+        $p->sync;
+        is $staff->(), $seen, "changed to $where: " . ( $seen ? 'on' : 'not on' ) . ' the staff home page';
+    }
+}
 push @{ $hub->{queue} }, [ { %d, revision => 1, branches => ['SHA'] } ];
 $p->sync;
 is_deeply $show->( 'SHA', 'en' ), ['Fixed'], 'an older version cannot undo a newer one';
 
 $mine->()[0]->delete;
-push @{ $hub->{queue} }, [ { %d, revision => 3, branches => ['SHA'] } ];
+push @{ $hub->{queue} }, [ { %d, revision => 9, branches => ['SHA'] } ];
 $p->sync;
 is $hub->{seen}[-1][1]{results}[0]{branches}[0]{status}, 'deleted_here', 'what staff deleted stays deleted';
 is scalar @{ $mine->() }, 0, 'and is not put back';
@@ -153,38 +163,55 @@ is( Koha::AdditionalContents->search( { code => { like => 'shout%' } } )->count,
     $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout\\_%c1' OR code LIKE 'shout\\_%c2'");
 }
 
-# Position: always 0, and Koha's own news is never renumbered.
+# Positions: a new shout is at 0 and first, the rest keeps its order, and uninstalling undoes it.
 {
-    my $all = sub { my %n = map { $_->[0] => $_->[1] } @{ $dbh->selectall_arrayref("SELECT code, number FROM additional_contents WHERE code LIKE 'own\\_%' OR code LIKE 'shout\\_%b_'") }; \%n };
-    my $order = sub { [ map { $_->title } grep { $_->additional_content->code =~ /^(own_|shout_.*b\d$)/ } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list ] };
-    my $add = sub { my ( $t, $n ) = @_;
-        Koha::AdditionalContent->new( { category => 'news', code => "own_$t", location => 'opac_only', published_on => '2025-06-01', number => $n } )->store
-            ->translated_contents( [ { lang => 'default', title => $t, content => 'x' } ] ) };
-    $add->(@$_) for [ 'none', undef ], [ 'one', 1 ], [ 'two', 2 ];
-    my %own = %{ $all->() };
-    for my $id (qw(b1 b2)) {
-        push @{ $hub->{queue} }, [ { %d, post_id => "0a1b2c3d-0000-4000-8000-0000000000$id", branches => [''], contents => [ { lang => 'default', title => "shout $id", html => 'x' } ] } ];
-        $p->sync;
+    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout%'");
+    $dbh->do("DELETE FROM $_") for $p->posts_table, $p->positions_table;
+    my $num = sub { +{ map { $_->[0] => $_->[1] } @{ $dbh->selectall_arrayref("SELECT l.title, c.number FROM additional_contents c JOIN additional_contents_localizations l ON l.additional_content_id = c.id AND l.lang = 'default' WHERE c.code LIKE 'own\\_%' OR c.code LIKE 'shout%'") } } };
+    my $order = sub { [ map { $_->title } grep { $_->additional_content->code =~ /^(own_|shout)/ } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list ] };
+    my $set = sub { $dbh->do( "UPDATE additional_contents c JOIN additional_contents_localizations l ON l.additional_content_id = c.id SET c.number = ? WHERE l.title = ?", undef, $_[1], $_[0] ) };
+    my $send = sub { my ( $id, $title ) = @_;
+        push @{ $hub->{queue} }, [ { %d, post_id => "0a1b2c3d-0000-4000-8000-0000000000$id", branches => [''], contents => [ { lang => 'default', title => $title, html => 'x' } ] } ];
+        $p->sync };
+    for ( [ 'blank b', undef, '2025-02-01' ], [ 'blank a', undef, '2025-03-01' ], [ 'blank c', undef, '2025-01-01' ], [ 'minus', -4 ], [ 'zero', 0 ], [ 'one', 1 ], [ 'two', 2 ] ) {
+        Koha::AdditionalContent->new( { category => 'news', code => "own_$_->[0]", location => 'opac_only', published_on => $_->[2] // '2025-06-01', number => $_->[1] } )->store
+            ->translated_contents( [ { lang => 'default', title => $_->[0], content => 'x' } ] );
     }
-    my %code = map { $_ => "shout_0a1b2c3d-0000-4000-8000-0000000000$_" } qw(b1 b2);
-    is_deeply $all->(), { %own, $code{b1} => 0, $code{b2} => 0 }, 'every shout is at 0 and other news is left alone';
-    my @seen = @{ $order->() };
-    diag "Koha @{[ C4::Context->preference('Version') ]}: @{[ join ', ', @seen ]}";
-    is_deeply [ grep { !/none/ } @seen[ grep { $seen[$_] !~ /shout/ } 0 .. $#seen ] ], [qw(one two)];
-    ok( ( grep { /shout/ } grep { !/none/ } @seen )[1] && ( grep { !/none/ } @seen )[2] eq 'one', 'above news with a positive position' );
+    my ( $before, $was ) = ( $num->(), $order->() );
+    diag "Koha @{[ C4::Context->preference('Version') ]}: @{[ join ', ', @$was ]}";
+    $send->( 'b1', 'first shout' );
+    is_deeply $order->(), [ 'first shout', @$was ], 'a new shout is first and the rest keeps its order';
+    is $num->()->{'first shout'}, 0, 'at position 0';
+    is scalar( grep { !defined || $_ < 0 } values %{ $num->() } ), 0, 'nothing is blank or negative';
+    $send->( 'b2', 'second shout' );
+    is_deeply $order->(), [ 'second shout', 'first shout', @$was ], 'and so is the next one, also on the same day';
+    is $num->()->{'second shout'}, 0;
+    $set->( 'two', 77 );
+    $send->( 'b3', 'third shout' );
+    $set->( 'one', 88 );
+    my $table = $p->positions_table;
+    Koha::Plugin::Pro::Koha::Shout::Posts::restore_positions( $dbh, $table );
+    is_deeply $num->(), { %$before, two => 77, one => 88, map { ( "$_ shout" => 0 ) } qw(first second third) }, 'uninstalling puts the old positions back, except those staff changed since';
 
-    my $old = ( $seen[0] eq 'none' );
-    $dbh->do( 'UPDATE additional_contents SET number = -2 WHERE code = ?', undef, $code{b1} );
-    $dbh->do( 'UPDATE additional_contents SET number = -3 WHERE code = ?', undef, $code{b2} );
-    $dbh->do("UPDATE additional_contents SET number = -1 WHERE code = 'own_none'") if $old;
+    # What 0.1.1 and 0.2.0 left behind.
+    $dbh->do("DELETE FROM $table");
+    $dbh->do("DELETE FROM additional_contents WHERE code IN ('own_minus')"); delete $before->{minus};
+    my $old = $was->[0] =~ /blank/;
+    my @blank = grep { /blank/ } @$was;
+    $set->( 'one', 1 ); $set->( 'two', 2 );
+    my $n = -9; $set->( $_, $n++ ) for ( 'third shout', 'second shout', 'first shout', $old ? @blank : () );
+    my $then = $order->();
     $p->store_data( { zeroed => undef } );
     $p->upgrade;
-    is_deeply $all->(), { %own, $code{b1} => 0, $code{b2} => 0 }, 'upgrading undoes the negative positions of 0.1.1 and 0.2.0';
-    $dbh->do("UPDATE additional_contents SET number = -5 WHERE code LIKE 'own\\_none' OR code = ?", undef, $code{b1} );
+    is_deeply $order->(), $then, 'upgrading keeps the order';
+    is $num->()->{'third shout'}, 0, 'and the newest shout is at 0';
+    is scalar( grep { ( $_ // 0 ) < 0 } values %{ $num->() } ), 0, 'with no negative positions left';
+    my $after = $num->();
     $p->upgrade;
-    is $all->()->{$_}, -5, 'but only once: later ones are the library\'s choice' for 'own_none', $code{b1};
-    ok scalar( grep { $_ eq 'shout b1' } @{ $order->() } ), 'Koha shows news with a negative position too';
-    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'own\\_%' OR code LIKE 'shout\\_%b1' OR code LIKE 'shout\\_%b2'");
+    is_deeply $num->(), $after, 'only once';
+    Koha::Plugin::Pro::Koha::Shout::Posts::restore_positions( $dbh, $table );
+    is_deeply $num->(), { %$before, map { ( "$_ shout" => 0 ) } qw(first second third) }, 'and the blank ones can still be put back';
+    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'own\\_%' OR code LIKE 'shout\\_%'");
 }
 
 ok $p->remember_nonce( 'a' x 32 ), 'new nonce';
@@ -219,6 +246,10 @@ ok !$p->retrieve_data('registered'), 'and must be connected again';
 { local $SIG{__WARN__} = sub { }; $hub->{refuse} = 1; like $page->( op => 'cud-connect' ), qr/did not accept this Koha/, 'refusal explained' }
 
 ok $own->discard_changes, 'the library\'s own news is still there';
-$own->delete;
+$dbh->do( 'UPDATE additional_contents SET number = NULL WHERE id = ?', undef, $own->id );
+$p->publish( { %d, post_id => '0a1b2c3d-0000-4000-8000-0000000000d1' } );
+ok $own->discard_changes->number, 'numbered while the plugin is installed';
 $p->uninstall;
+is $own->discard_changes->number, undef, 'and blank again after uninstalling';
+$own->delete;
 done_testing;
