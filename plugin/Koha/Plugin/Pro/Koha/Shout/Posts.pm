@@ -69,32 +69,18 @@ sub localize {
     return \@out;
 }
 
-# The number that puts an item above all of this Koha's news, the previous shout included.
-sub first_position {
-    my ($dbh) = @_;
-
-    my ($lowest) = $dbh->selectrow_array("SELECT MIN(number) FROM additional_contents WHERE category = 'news'");
-    $lowest = 0 if !defined $lowest || $lowest > 0;
-
-    # Lowest number first, in every Koha. But the older ones put news with no number above all
-    # numbers, even negative ones, and nothing can go above that. There, unnumbered news gets
-    # numbers that keep it where it is, newest first, so that a lower one can go above it.
-    my $sql = eval { ${ Koha::AdditionalContents->search_for_display(
-        { category => 'news', location => ['opac_only'], lang => 'default' } )->_resultset->as_query }->[0] } // '';
-    if ( $sql =~ /ORDER BY/i && $sql !~ /ISNULL/i ) {
-        my $ids = $dbh->selectcol_arrayref("SELECT id FROM additional_contents WHERE category = 'news' AND number IS NULL ORDER BY published_on, id");
-        $dbh->do( 'UPDATE additional_contents SET number = ? WHERE id = ?', undef, --$lowest, $_ ) for @$ids;
-    }
-    return $lowest - 1;
-}
-
-# Version 0.1.0 gave every shout number 0. Moves those to the top, the newest highest.
-sub lead_older_shouts {
+# Versions 0.1.1 and 0.2.0 gave shouts negative numbers, to put them first. In the older Kohas,
+# which put news with no number above all numbers, they also numbered the library's own unnumbered
+# news. Gives every such shout 0 again, and that news no number again.
+sub undo_negative_numbers {
     my ( $dbh, $t ) = @_;
     require Koha::AdditionalContents;
-    my $ids = $dbh->selectcol_arrayref( "SELECT s.news_id FROM $t s JOIN additional_contents c ON c.id = s.news_id WHERE c.number = 0 ORDER BY s.received_on, s.news_id" );
-    $dbh->do( 'UPDATE additional_contents SET number = ? WHERE id = ?', undef, first_position($dbh), $_ ) for @$ids;
-    return scalar @$ids;
+    my $n = $dbh->do("UPDATE additional_contents c JOIN $t s ON s.news_id = c.id SET c.number = 0 WHERE c.number < 0");
+    my $sql = eval { ${ Koha::AdditionalContents->search_for_display(
+        { category => 'news', location => ['opac_only'], lang => 'default' } )->_resultset->as_query }->[0] } // '';
+    $dbh->do("UPDATE additional_contents SET number = NULL WHERE category = 'news' AND number < 0")
+        if $sql =~ /ORDER BY/i && $sql !~ /ISNULL/i;
+    return $n + 0;
 }
 
 # Applies one delivery. Returns [ { branch, status }, ... ], where status is
@@ -146,7 +132,7 @@ sub apply {
                 expirationdate => $d->{end},
             );
             if ($news) {
-                # The library may have moved it up or down its news, so leave its position alone.
+                # The library may have moved it up or down its news, so its position is left alone.
                 $news->set( \%fields )->store;
             } else {
                 $news = Koha::AdditionalContent->new( {
@@ -154,7 +140,7 @@ sub apply {
                     category   => 'news',
                     code       => "shout_$d->{post_id}",
                     branchcode => length $branch ? $branch : undef,
-                    number     => first_position($dbh),
+                    number     => 0,
                 } )->store;
             }
             $news->translated_contents( [

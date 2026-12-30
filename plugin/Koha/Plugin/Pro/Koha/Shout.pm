@@ -12,7 +12,7 @@ use Koha::Plugin::Pro::Koha::Shout::Notes;
 use Koha::Plugin::Pro::Koha::Shout::Pairing;
 use Koha::Plugin::Pro::Koha::Shout::Posts;
 
-our $VERSION = '0.2.0';
+our $VERSION = '0.2.1';
 
 our $DEFAULT_HUB = 'https://shout.lightwavelibrary.com';
 
@@ -89,15 +89,21 @@ sub _ensure_schema {
     return 1;
 }
 
-sub install { return $_[0]->_ensure_schema }
+sub install {
+    my ($self) = @_;
+    $self->store_data( { zeroed => 1 } );
+    return $self->_ensure_schema;
+}
 
 sub upgrade {
     my ($self) = @_;
     $self->_ensure_schema or return 0;
-    if ( !$self->retrieve_data('leads') ) {
-        eval { Koha::Plugin::Pro::Koha::Shout::Posts::lead_older_shouts( C4::Context->dbh, $self->posts_table ); 1 }
-            ? $self->store_data( { leads => 1 } )
-            : warn "Koha Shout: could not move older shouts to the top: $@";
+
+    # Once: later on, a negative number is one that staff chose.
+    if ( !$self->retrieve_data('zeroed') ) {
+        eval { Koha::Plugin::Pro::Koha::Shout::Posts::undo_negative_numbers( C4::Context->dbh, $self->posts_table ); 1 }
+            ? $self->store_data( { zeroed => 1 } )
+            : warn "Koha Shout: could not put older shouts at position 0: $@";
     }
     return 1;
 }

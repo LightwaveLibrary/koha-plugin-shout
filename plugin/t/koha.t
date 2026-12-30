@@ -153,32 +153,37 @@ is( Koha::AdditionalContents->search( { code => { like => 'shout%' } } )->count,
     $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout\\_%c1' OR code LIKE 'shout\\_%c2'");
 }
 
-# Position: above news with no number, with a low number, and earlier shouts, in every Koha.
-my $order = sub { [ map { $_->title } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list ] };
+# Position: always 0, and Koha's own news is never renumbered.
 {
-    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout%'");
-    $dbh->do( 'DELETE FROM ' . $p->posts_table );
+    my $all = sub { my %n = map { $_->[0] => $_->[1] } @{ $dbh->selectall_arrayref("SELECT code, number FROM additional_contents WHERE code LIKE 'own\\_%' OR code LIKE 'shout\\_%b_'") }; \%n };
+    my $order = sub { [ map { $_->title } grep { $_->additional_content->code =~ /^(own_|shout_.*b\d$)/ } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list ] };
     my $add = sub { my ( $t, $n ) = @_;
-        Koha::AdditionalContent->new( { category => 'news', code => "own_$t", location => 'opac_only', published_on => '2026-06-01', number => $n } )->store
+        Koha::AdditionalContent->new( { category => 'news', code => "own_$t", location => 'opac_only', published_on => '2025-06-01', number => $n } )->store
             ->translated_contents( [ { lang => 'default', title => $t, content => 'x' } ] ) };
-    $add->(@$_) for [ 'none', undef ], [ 'zero', 0 ], [ 'one', 1 ], [ 'two', 2 ];
-    my @before = @{ $order->() };
-    my $send = sub { my ( $id, $title ) = @_;
-        push @{ $hub->{queue} }, [ { %d, post_id => "0a1b2c3d-0000-4000-8000-0000000000$id", branches => [''], contents => [ { lang => 'default', title => $title, html => 'x' } ] } ];
-        $p->sync };
-    $send->( 'b1', 'first shout' );
-    is_deeply $order->(), [ 'first shout', @before ], 'a shout goes above all other news, which keeps its order';
-    $send->( 'b2', 'second shout' );
-    is_deeply $order->(), [ 'second shout', 'first shout', @before ], 'and the next shout above that';
+    $add->(@$_) for [ 'none', undef ], [ 'one', 1 ], [ 'two', 2 ];
+    my %own = %{ $all->() };
+    for my $id (qw(b1 b2)) {
+        push @{ $hub->{queue} }, [ { %d, post_id => "0a1b2c3d-0000-4000-8000-0000000000$id", branches => [''], contents => [ { lang => 'default', title => "shout $id", html => 'x' } ] } ];
+        $p->sync;
+    }
+    my %code = map { $_ => "shout_0a1b2c3d-0000-4000-8000-0000000000$_" } qw(b1 b2);
+    is_deeply $all->(), { %own, $code{b1} => 0, $code{b2} => 0 }, 'every shout is at 0 and other news is left alone';
+    my @seen = @{ $order->() };
+    diag "Koha @{[ C4::Context->preference('Version') ]}: @{[ join ', ', @seen ]}";
+    is_deeply [ grep { !/none/ } @seen[ grep { $seen[$_] !~ /shout/ } 0 .. $#seen ] ], [qw(one two)];
+    ok( ( grep { /shout/ } grep { !/none/ } @seen )[1] && ( grep { !/none/ } @seen )[2] eq 'one', 'above news with a positive position' );
 
-    $dbh->do("UPDATE additional_contents SET number = 0 WHERE code LIKE 'shout_%'");
-    $dbh->do( 'UPDATE ' . $p->posts_table . ' SET received_on = received_on - INTERVAL 1 DAY WHERE post_id LIKE ?', undef, '%b1' );
-    $p->store_data( { leads => undef } );
+    my $old = ( $seen[0] eq 'none' );
+    $dbh->do( 'UPDATE additional_contents SET number = -2 WHERE code = ?', undef, $code{b1} );
+    $dbh->do( 'UPDATE additional_contents SET number = -3 WHERE code = ?', undef, $code{b2} );
+    $dbh->do("UPDATE additional_contents SET number = -1 WHERE code = 'own_none'") if $old;
+    $p->store_data( { zeroed => undef } );
     $p->upgrade;
-    is_deeply $order->(), [ 'second shout', 'first shout', @before ], 'upgrading moves shouts sent by 0.1.0 to the top';
-    $dbh->do("UPDATE additional_contents SET number = 5 WHERE code LIKE 'shout_%b2'");
+    is_deeply $all->(), { %own, $code{b1} => 0, $code{b2} => 0 }, 'upgrading undoes the negative positions of 0.1.1 and 0.2.0';
+    $dbh->do("UPDATE additional_contents SET number = -5 WHERE code LIKE 'own\\_none' OR code = ?", undef, $code{b1} );
     $p->upgrade;
-    is_deeply [ grep { !/none|Our own/ } @{ $order->() } ], [ 'first shout', 'zero', 'one', 'two', 'second shout' ], 'but only once: a shout staff moved stays put';
+    is $all->()->{$_}, -5, 'but only once: later ones are the library\'s choice' for 'own_none', $code{b1};
+    ok scalar( grep { $_ eq 'shout b1' } @{ $order->() } ), 'Koha shows news with a negative position too';
     $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'own\\_%' OR code LIKE 'shout\\_%b1' OR code LIKE 'shout\\_%b2'");
 }
 
