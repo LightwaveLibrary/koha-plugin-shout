@@ -96,6 +96,63 @@ push @{ $hub->{queue} }, [ { action => 'withdraw', post_id => '0a1b2c3d-0000-400
 $p->sync;
 is( Koha::AdditionalContents->search( { code => { like => 'shout%' } } )->count, 0, 'withdrawn' );
 
+# Sticky notes, first without Yellow Sticky, then with a real or pretend one.
+{
+    my $B = $Koha::Plugin::Pro::Koha::Shout::Notes::BOARD;
+    $dbh->do( 'DELETE FROM plugin_data WHERE plugin_class = ?', undef, $B );
+    my $id    = '0a1b2c3d-0000-4000-8000-0000000000c1';
+    my $last  = sub { my $w = shift; ( grep { $_->[0] =~ /$w$/ } @{ $hub->{seen} } )[-1][1] };
+    my $send  = sub { push @{ $hub->{queue} }, [ { %d, post_id => $id, branches => [ 'SHA', 'SHB' ], @_ } ]; $p->sync; $last->('results')->{results}[0] };
+    my $texts = sub { [ { lang => 'default', title => 'Fair', html => 'x', note => shift }, { lang => 'es', title => 'Feria', html => 'x', note => 'Hoy' } ] };
+    my $r = $send->( contents => $texts->('Book fair today') );
+    is_deeply [ @$r{qw(ok note)} ], [ JSON::true, 'none' ], 'without Yellow Sticky the news still goes out';
+    is $last->('sync')->{sticky}, 'no', 'and the master site knows';
+
+    SKIP: {
+        skip 'Yellow Sticky is not on the include path', 16 unless eval "require $B; 1";
+        my $board = $B->new( { enable_plugins => 1 } );
+        $board->uninstall; $board->install;
+        $dbh->do( "REPLACE INTO plugin_data (plugin_class, plugin_key, plugin_value) VALUES (?, '__ENABLED__', 1)", undef, $B );
+        my $up = sub { "${B}::Notes"->list( dbh => $dbh, table => $board->notes_table ) };
+        $p->sync;
+        is $last->('sync')->{sticky}, 'yes', 'Yellow Sticky was turned on';
+        is_deeply $last->('sync')->{notes}, [ { post_id => $id, note => 'posted' } ], 'so the waiting note goes up';
+        my ($n) = @{ $up->() };
+        is_deeply [ @$n{qw(body created_by_name)} ], [ 'Book fair today', 'Koha Shout' ];
+        is $n->{texts}{es}{body}, 'Hoy', 'translated';
+        is scalar @{ $n->{news_ids} }, 2, 'points to both branches\' news';
+        $r = $send->( revision => 2, contents => $texts->('Moved to Friday') );
+        is_deeply [ $r->{note}, map { $_->{body} } @{ $up->() } ], [ 'posted', 'Moved to Friday' ], 'an edit changes the note';
+        $send->( revision => 1, contents => $texts->('Old') );
+        is $up->()[0]{body}, 'Moved to Friday', 'an older one does not';
+        $dbh->do( 'DELETE FROM ' . $board->notes_table );
+        $p->sync;
+        is $last->('sync')->{notes}[0]{note}, 'peeled', 'staff peeled it off';
+        is $send->( revision => 3, contents => $texts->('Again') )->{note}, 'peeled';
+        is scalar @{ $up->() }, 0, 'and it stays off';
+        $r = $send->( revision => 4 );
+        ok $r->{ok} && !exists $r->{note}, 'edited to have no note';
+
+        $dbh->do( 'INSERT INTO ' . $board->notes_table . " (body, created_on) VALUES ('x', NOW())" ) for 1 .. 10;
+        is $send->( revision => 5, contents => $texts->('Full') )->{note}, 'full', 'no room on the board';
+        $dbh->do( 'DELETE FROM ' . $board->notes_table . ' LIMIT 1' );
+        $p->sync;
+        is $up->()[9]{body}, 'Full', 'up as soon as there is room';
+        $_->delete for Koha::AdditionalContents->search( { code => "shout_$id" } )->as_list;
+        $p->sync;
+        is scalar @{ $up->() }, 9, 'the note goes when staff delete the news';
+        $id =~ s/c1$/c2/;
+        $send->( contents => $texts->('Two') );
+        push @{ $hub->{queue} }, [ { action => 'withdraw', post_id => $id } ]; $p->sync;
+        is scalar @{ $up->() }, 9, 'or when the post is taken down';
+        $dbh->do( "UPDATE plugin_data SET plugin_value = 0 WHERE plugin_class = ? AND plugin_key = '__ENABLED__'", undef, $B );
+        is $p->about_this_koha->{sticky}, 'no', 'turned off again';
+        $board->uninstall;
+        $dbh->do( 'DELETE FROM plugin_data WHERE plugin_class = ?', undef, $B );
+    }
+    $dbh->do("DELETE FROM additional_contents WHERE code LIKE 'shout\\_%c1' OR code LIKE 'shout\\_%c2'");
+}
+
 # Position: above news with no number, with a low number, and earlier shouts, in every Koha.
 my $order = sub { [ map { $_->title } Koha::AdditionalContents->search_for_display( { category => 'news', location => [ 'opac_only', 'staff_and_opac' ], lang => 'en', library_id => 'SHA' } )->as_list ] };
 {

@@ -8,10 +8,11 @@ use JSON ();
 
 use Koha::Plugin::Pro::Koha::Shout::Hub;
 use Koha::Plugin::Pro::Koha::Shout::I18N;
+use Koha::Plugin::Pro::Koha::Shout::Notes;
 use Koha::Plugin::Pro::Koha::Shout::Pairing;
 use Koha::Plugin::Pro::Koha::Shout::Posts;
 
-our $VERSION = '0.1.1';
+our $VERSION = '0.2.0';
 
 our $DEFAULT_HUB = 'https://shout.lightwavelibrary.com';
 
@@ -19,7 +20,7 @@ our $metadata = {
     name            => 'Koha Shout',
     author          => 'Koha Shout contributors',
     date_authored   => '2026-12-29',
-    date_updated    => '2026-12-29',
+    date_updated    => '2026-12-30',
     minimum_version => '24.05.00.000',
     maximum_version => undef,
     version         => $VERSION,
@@ -43,6 +44,9 @@ sub api_routes {
 # Which Koha news item belongs to which Shout post and branch.
 sub posts_table { return $_[0]->get_qualified_table_name('posts') }
 
+# The sticky note that came with a post (see Shout/Notes.pm).
+sub notes_table { return $_[0]->get_qualified_table_name('notes') }
+
 # Message nonces already seen, so a captured message cannot be sent again.
 sub nonces_table { return $_[0]->get_qualified_table_name('nonces') }
 
@@ -65,6 +69,15 @@ sub _ensure_schema {
         CREATE TABLE IF NOT EXISTS $nonces (
             nonce CHAR(32) NOT NULL PRIMARY KEY,
             seen_on DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    });
+
+    my $notes = $self->notes_table;
+    $dbh->do(qq{
+        CREATE TABLE IF NOT EXISTS $notes (
+            post_id CHAR(36) NOT NULL PRIMARY KEY,
+            note MEDIUMTEXT NOT NULL COMMENT 'JSON',
+            status VARCHAR(10) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     });
 
@@ -132,6 +145,7 @@ sub about_this_koha {
         plugin_version => $VERSION,
         languages      => $self->news_languages,
         branches       => $branches,
+        sticky         => Koha::Plugin::Pro::Koha::Shout::Notes::available( C4::Context->dbh ),
     };
 }
 
@@ -171,9 +185,11 @@ sub sync {
 
 sub _sync {
     my ($self) = @_;
-    my $hub = $self->hub;
+    my $hub   = $self->hub;
+    my $notes = eval { Koha::Plugin::Pro::Koha::Shout::Notes::tend( $self->_note_tables ) } // [];
+    warn "Koha Shout: sticky notes: $@" if $@;
     for ( 1 .. 20 ) {
-        my ( $answer, $why ) = $hub->post( '/api/client/v1/sync', $self->about_this_koha );
+        my ( $answer, $why ) = $hub->post( '/api/client/v1/sync', { %{ $self->about_this_koha }, notes => $notes } );
         return ( 0, $why ) unless $answer;
 
         my @orgs = grep { ref eq 'HASH' && defined $_->{id} && defined $_->{name} } @{ $answer->{organizations} || [] };
@@ -193,7 +209,7 @@ sub _sync {
             }
             push @results, {
                 delivery_id => $d->{delivery_id},
-                ( $done ? ( ok => JSON::true(), branches => $done ) : ( ok => JSON::false(), reason => $err ) ),
+                ( $done ? ( ok => JSON::true(), branches => $done, $self->_note($d) ) : ( ok => JSON::false(), reason => $err ) ),
             };
         }
         ( undef, $why ) = $hub->post( '/api/client/v1/results', { results => \@results } );
@@ -211,6 +227,19 @@ sub publish {
         languages => $self->news_languages,
         delivery  => $delivery,
     );
+}
+
+sub _note_tables {
+    my ($self) = @_;
+    return { dbh => C4::Context->dbh, posts => $self->posts_table, notes => $self->notes_table };
+}
+
+# The post is in the news by now, whatever happens to its sticky note.
+sub _note {
+    my ( $self, $delivery ) = @_;
+    my $status = eval { Koha::Plugin::Pro::Koha::Shout::Notes::deliver( $self->_note_tables, $delivery ) };
+    if ($@) { warn "Koha Shout: sticky note: $@"; $status = 'failed' }
+    return $status ? ( note => $status ) : ();
 }
 
 # Koha runs this every night (misc/cronjobs/plugins_nightly.pl).
@@ -327,7 +356,7 @@ sub _has_test_post {
 sub uninstall {
     my ($self) = @_;
     my $dbh = C4::Context->dbh;
-    $dbh->do("DROP TABLE IF EXISTS $_") for $self->posts_table, $self->nonces_table;
+    $dbh->do("DROP TABLE IF EXISTS $_") for $self->posts_table, $self->notes_table, $self->nonces_table;
     return 1;
 }
 
